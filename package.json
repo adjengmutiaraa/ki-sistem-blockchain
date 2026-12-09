@@ -1,0 +1,23 @@
+{
+  "name": "attendance-hash-chain",
+  "version": "1.0.0",
+  "description": "Sistem Pencatatan Kehadiran Berbasis Hash Chain SHA-256 (Hibrida Off-Chain & Hash Chain)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "start:mysql": "node -e \"process.env.DB_DRIVER='mysql'; require('./src/server.js')\"",
+    "test": "node --test tests/hashChain.test.js"
+  },
+  "keywords": [
+    "blockchain",
+    "hash-chain",
+    "sha256",
+    "attendance",
+    "integrity"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.1.0",
+    "mysql2": "^3.11.5"
+  }
+}
