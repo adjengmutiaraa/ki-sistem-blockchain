@@ -5,7 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "start:mysql": "node -e \"process.env.DB_DRIVER='mysql'; require('./src/server.js')\"",
+    "start:mysql": "node -e \"process.env.DB_DRIVER='mysql'; require('./src/server.js').startServer()\"",
     "test": "node --test tests/hashChain.test.js"
   },
   "keywords": [
