@@ -9,6 +9,11 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function shortHash(hash) {
+  const s = String(hash || '');
+  return s.length > 20 ? `${s.slice(0, 10)}...${s.slice(-8)}` : s;
+}
+
 function showToast(msg) {
   const el = $('toast');
   el.textContent = msg;
@@ -16,20 +21,27 @@ function showToast(msg) {
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => {
     el.style.display = 'none';
-  }, 4000);
+  }, 3500);
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tabId);
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.classList.toggle('active', panel.id === tabId);
+  });
 }
 
 function initDefaultDateTime() {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-
-  if (!$('attendance_date').value) $('attendance_date').value = `${y}-${m}-${d}`;
-  if (!$('check_in_time').value) $('check_in_time').value = `${hh}:${mm}:${ss}`;
+  const pad = (n) => String(n).padStart(2, '0');
+  if (!$('attendance_date').value) {
+    $('attendance_date').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+  if (!$('check_in_time').value) {
+    $('check_in_time').value = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  }
 }
 
 async function fetchJson(url, options = {}) {
@@ -38,14 +50,15 @@ async function fetchJson(url, options = {}) {
     ...options,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan permintaan');
+  if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan');
   return data;
 }
 
 function renderAttendances(rows) {
-  const tbody = $('attendanceTableBody');
+  const tbody = $('attendanceBody');
   if (rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" style="color: var(--muted);">Belum ada data kehadiran. Gunakan form di atas atau klik "Seed 4 Data Demo".</td></tr>';
+    tbody.innerHTML =
+      '<tr><td colspan="5" style="color: var(--muted);">Belum ada data absensi. Tambahkan lewat form atau klik "Isi 4 Data Contoh".</td></tr>';
     return;
   }
 
@@ -53,15 +66,11 @@ function renderAttendances(rows) {
     .map(
       (r) => `
       <tr>
-        <td>#${escapeHtml(r.id)}</td>
-        <td>${r.block_index !== null && r.block_index !== undefined ? `Blok #${escapeHtml(r.block_index)}` : '-'}</td>
+        <td><strong>#${escapeHtml(r.block_index ?? '-')}</strong></td>
         <td class="mono">${escapeHtml(r.participant_code)}</td>
-        <td>${escapeHtml(r.full_name)}</td>
-        <td>${escapeHtml(r.unit_name)}</td>
-        <td class="mono">${escapeHtml(String(r.attendance_date).slice(0, 10))}</td>
-        <td class="mono">${escapeHtml(String(r.check_in_time).slice(0, 8))}</td>
+        <td>${escapeHtml(r.full_name)} <span style="color:var(--muted);font-size:0.8rem;">(${escapeHtml(r.unit_name)})</span></td>
+        <td class="mono">${escapeHtml(String(r.attendance_date).slice(0, 10))} ${escapeHtml(String(r.check_in_time).slice(0, 8))}</td>
         <td><strong>${escapeHtml(r.status)}</strong></td>
-        <td>${escapeHtml(r.notes)}</td>
       </tr>`
     )
     .join('');
@@ -69,125 +78,109 @@ function renderAttendances(rows) {
 
 function renderTamperTargets(chainRows) {
   const select = $('tamperTarget');
+  const prev = select.value;
   const nonGenesis = chainRows.filter((b) => Number(b.block_index) > 0);
-  if (nonGenesis.length === 0) {
-    select.innerHTML = '<option value="0">Blok #0 (Genesis Block)</option>';
+
+  if (chainRows.length === 0) {
+    select.innerHTML = '<option value="0">Belum ada blok</option>';
     return;
   }
 
-  const prevVal = select.value;
   select.innerHTML = chainRows
     .map((b) => {
+      const idx = Number(b.block_index);
       const label =
-        Number(b.block_index) === 0
-          ? 'Blok #0 (Genesis Block)'
-          : `Blok #${b.block_index} - ${b.full_name || 'Data Off-Chain Hilang'} (${b.attendance_status || '-'})`;
-      return `<option value="${escapeHtml(b.block_index)}">${escapeHtml(label)}</option>`;
+        idx === 0
+          ? 'Blok #0 — Genesis Block'
+          : `Blok #${idx} — ${b.full_name || 'Data Hilang'} (${b.attendance_status || '-'})`;
+      return `<option value="${idx}">${escapeHtml(label)}</option>`;
     })
     .join('');
 
-  if (prevVal && [...select.options].some((o) => o.value === prevVal)) {
-    select.value = prevVal;
-  } else {
+  if (prev && [...select.options].some((o) => o.value === prev)) {
+    select.value = prev;
+  } else if (nonGenesis.length > 0) {
     select.value = String(nonGenesis[0].block_index);
   }
 }
 
-function renderAuditAndChain(chainRows, validation) {
-  const badge = $('globalStatusBadge');
-  const summary = $('auditSummary');
-  const headline = $('auditHeadline');
-  const subline = $('auditSubline');
-  const counters = $('auditCounters');
+function renderChainAndAudit(chainRows, validation) {
+  const badge = $('globalBadge');
+  const auditBox = $('auditBox');
+  const auditTitle = $('auditTitle');
+  const auditDesc = $('auditDesc');
 
   if (validation.chain_status === 'VALID') {
-    badge.className = 'badge badge-valid';
-    badge.textContent = 'STATUS RANTAI: VALID';
-    summary.className = 'audit-banner valid';
-    headline.textContent = 'Integritas Rantai Terverifikasi (VALID)';
-    subline.textContent = `Seluruh blok dan data off-chain cocok secara matematis (diperiksa: ${validation.checked_at}).`;
+    badge.className = 'pill valid';
+    badge.textContent = `RANTAI VALID (${validation.total_blocks} Blok)`;
+    auditBox.className = 'status-box valid';
+    auditTitle.textContent = 'Semua Blok Valid & Terhubung Utuh';
+    auditDesc.textContent = `${validation.valid_blocks} dari ${validation.total_blocks} blok cocok dengan data off-chain dan hash SHA-256.`;
   } else if (validation.chain_status === 'COMPROMISED') {
-    badge.className = 'badge badge-danger';
-    badge.textContent = 'STATUS RANTAI: COMPROMISED';
-    summary.className = 'audit-banner compromised';
-    headline.textContent = 'PERINGATAN: Manipulasi / Kerusakan Rantai Terdeteksi!';
-    subline.textContent = `Ditemukan ${validation.compromised_blocks} blok bermasalah akibat perubahan data atau efek berantai (cascading effect).`;
+    badge.className = 'pill danger';
+    badge.textContent = `MANIPULASI TERDETEKSI (${validation.compromised_blocks} Blok)`;
+    auditBox.className = 'status-box danger';
+    auditTitle.textContent = 'Peringatan: Perubahan Data Terdeteksi!';
+    auditDesc.textContent = `Ditemukan ${validation.compromised_blocks} blok bermasalah dari total ${validation.total_blocks} blok.`;
   } else {
-    badge.className = 'badge badge-neutral';
-    badge.textContent = 'STATUS RANTAI: KOSONG';
-    summary.className = 'audit-banner';
-    headline.textContent = 'Rantai Blok Belum Diinisialisasi';
-    subline.textContent = 'Klik "Reset DB (Genesis)" atau catat kehadiran pertama.';
+    badge.className = 'pill';
+    badge.textContent = 'RANTAI KOSONG';
+    auditBox.className = 'status-box';
+    auditTitle.textContent = 'Belum Ada Blok';
+    auditDesc.textContent = 'Silakan input absensi atau klik "Isi 4 Data Contoh".';
   }
 
-  counters.textContent = `Total: ${validation.total_blocks} | Valid: ${validation.valid_blocks} | Bermasalah: ${validation.compromised_blocks}`;
-
-  const resultMap = new Map(validation.results.map((r) => [Number(r.block_index), r]));
-  const chainList = $('chainList');
+  const auditMap = new Map(validation.results.map((r) => [Number(r.block_index), r]));
+  const list = $('chainList');
 
   if (chainRows.length === 0) {
-    chainList.innerHTML = '<div style="color: var(--muted);">Belum ada blok di dalam tabel attendance_blocks.</div>';
+    list.innerHTML = '<div style="color: var(--muted);">Belum ada blok tersimpan.</div>';
     return;
   }
 
-  chainList.innerHTML = chainRows
+  list.innerHTML = chainRows
     .map((block) => {
       const idx = Number(block.block_index);
-      const audit = resultMap.get(idx);
-      const isValid = audit ? audit.status === 'VALID' : true;
-      const statusText = audit ? audit.flags.join(', ') || 'VALID' : 'UNKNOWN';
+      const audit = auditMap.get(idx);
+      const isValid = !audit || audit.status === 'VALID';
+      const statusText = audit ? audit.flags.join(', ') || 'VALID' : 'VALID';
 
       const reasonsHtml =
         audit && audit.reasons.length > 0
-          ? `<div class="reason-box">
-              <strong>Detail Deteksi Anomali (${escapeHtml(statusText)}):</strong>
-              <ul>${audit.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
-              ${
-                audit.recomputed_offchain_hash && audit.recomputed_offchain_hash !== audit.stored_data_hash
-                  ? `<div class="mono" style="margin-top:6px;">
-                      Hash Off-Chain Aktual : ${escapeHtml(audit.recomputed_offchain_hash)}<br/>
-                      data_hash Tersimpan   : ${escapeHtml(audit.stored_data_hash)}
-                    </div>`
-                  : ''
-              }
-              ${
-                audit.recomputed_current_hash !== audit.stored_current_hash
-                  ? `<div class="mono" style="margin-top:6px;">
-                      Hash Blok Hitung Ulang: ${escapeHtml(audit.recomputed_current_hash)}<br/>
-                      current_hash Tersimpan: ${escapeHtml(audit.stored_current_hash)}
-                    </div>`
-                  : ''
-              }
-            </div>`
+          ? `<ul class="alert-list">${audit.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>`
           : '';
 
       return `
-        <article class="block-card ${isValid ? '' : 'invalid'}">
-          <div class="block-header">
-            <div class="block-title">
-              ${idx === 0 ? 'Blok #0 — GENESIS BLOCK' : `Blok #${idx} — ${escapeHtml(block.full_name || '(Data Off-Chain Hilang)')} (${escapeHtml(block.participant_code || '-')})`}
-            </div>
-            <span class="badge ${isValid ? 'badge-valid' : 'badge-danger'}">
-              ${isValid ? 'VALID' : escapeHtml(statusText)}
-            </span>
+        <article class="block ${isValid ? '' : 'invalid'}">
+          <div class="block-top">
+            <strong>${idx === 0 ? 'Blok #0 — Genesis Block' : `Blok #${idx} — ${escapeHtml(block.full_name || 'Data Hilang')}`}</strong>
+            <span class="pill ${isValid ? 'valid' : 'danger'}">${isValid ? 'VALID' : escapeHtml(statusText)}</span>
           </div>
-          <div class="hash-grid">
-            <div class="hash-label">Timestamp (UTC)</div>
-            <div class="mono">${escapeHtml(block.timestamp)}</div>
-
-            <div class="hash-label">Payload Kanonik</div>
-            <div class="mono">${escapeHtml(block.payload_summary)}</div>
-
-            <div class="hash-label">data_hash (SHA-256)</div>
-            <div class="mono">${escapeHtml(block.data_hash)}</div>
-
-            <div class="hash-label">previous_hash</div>
-            <div class="mono">${escapeHtml(block.previous_hash)}</div>
-
-            <div class="hash-label">current_hash</div>
-            <div class="mono">${escapeHtml(block.current_hash)}</div>
+          <div class="block-meta">
+            <span>Prev: <code class="mono">${escapeHtml(shortHash(block.previous_hash))}</code></span>
+            <span>Hash: <code class="mono">${escapeHtml(shortHash(block.current_hash))}</code></span>
           </div>
           ${reasonsHtml}
+          <details ${isValid ? '' : 'open'}>
+            <summary>Lihat detail hash 64 karakter &amp; payload</summary>
+            <div class="hash-detail">
+              <div><strong>Timestamp</strong></div>
+              <div class="mono">${escapeHtml(block.timestamp)}</div>
+              <div><strong>Payload</strong></div>
+              <div class="mono">${escapeHtml(block.payload_summary)}</div>
+              <div><strong>data_hash</strong></div>
+              <div class="mono">${escapeHtml(block.data_hash)}</div>
+              <div><strong>previous_hash</strong></div>
+              <div class="mono">${escapeHtml(block.previous_hash)}</div>
+              <div><strong>current_hash</strong></div>
+              <div class="mono">${escapeHtml(block.current_hash)}</div>
+              ${
+                audit && audit.recomputed_current_hash !== audit.stored_current_hash
+                  ? `<div><strong>Hash Hitung Ulang</strong></div><div class="mono" style="color:var(--red);">${escapeHtml(audit.recomputed_current_hash)}</div>`
+                  : ''
+              }
+            </div>
+          </details>
         </article>
       `;
     })
@@ -203,32 +196,35 @@ async function refreshAll() {
       fetchJson('/api/chain/validate'),
     ]);
 
-    $('dbInfo').textContent = `DB: ${info.driver.toUpperCase()} (${info.target}) • Total Blok: ${info.total_blocks}`;
+    $('dbInfo').textContent = `Hash Chain SHA-256 • DB: ${info.driver.toUpperCase()} • ${info.total_blocks} Blok`;
     renderAttendances(attendances);
     renderTamperTargets(chain);
-    renderAuditAndChain(chain, validation);
+    renderChainAndAudit(chain, validation);
   } catch (err) {
-    showToast(`Gagal memuat data: ${err.message}`);
+    showToast(`Gagal memuat: ${err.message}`);
   }
 }
+
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
 
 $('attendanceForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const payload = {
-      participant_code: $('participant_code').value,
-      full_name: $('full_name').value,
-      unit_name: $('unit_name').value,
-      attendance_date: $('attendance_date').value,
-      check_in_time: $('check_in_time').value,
-      status: $('status').value,
-      notes: $('notes').value,
-    };
     const res = await fetchJson('/api/attendance', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        participant_code: $('participant_code').value,
+        full_name: $('full_name').value,
+        unit_name: $('unit_name').value,
+        attendance_date: $('attendance_date').value,
+        check_in_time: $('check_in_time').value,
+        status: $('status').value,
+        notes: $('notes').value,
+      }),
     });
-    showToast(`Kehadiran tersimpan dan Blok #${res.block.block_index} berhasil ditambahkan!`);
+    showToast(`Tersimpan di Blok #${res.block.block_index}`);
     $('participant_code').value = '';
     $('full_name').value = '';
     $('notes').value = '';
@@ -238,49 +234,50 @@ $('attendanceForm').addEventListener('submit', async (e) => {
   }
 });
 
-$('btnValidate').addEventListener('click', async () => {
-  await refreshAll();
-  showToast('Validasi rantai selesai dijalankan.');
-});
-
-$('btnSeed').addEventListener('click', async () => {
+$('btnSeedQuick').addEventListener('click', async () => {
   try {
-    const res = await fetchJson('/api/lab/seed', { method: 'POST' });
-    $('sqlLog').textContent = 'Database di-seed ulang dengan Genesis Block (#0) + 4 data kehadiran contoh.';
-    showToast(res.message);
+    await fetchJson('/api/lab/seed', { method: 'POST' });
+    showToast('4 data contoh berhasil dibuat.');
     await refreshAll();
   } catch (err) {
     showToast(`Error: ${err.message}`);
   }
+});
+
+$('btnValidate').addEventListener('click', async () => {
+  await refreshAll();
+  showToast('Validasi rantai selesai.');
 });
 
 $('btnReset').addEventListener('click', async () => {
   try {
-    const res = await fetchJson('/api/lab/reset', { method: 'POST' });
-    $('sqlLog').textContent = 'Database dibersihkan & Genesis Block (#0) dibuat ulang.';
-    showToast(res.message);
+    await fetchJson('/api/lab/reset', { method: 'POST' });
+    $('sqlLog').textContent = 'Database direset ke Genesis Block (#0).';
+    showToast('Database direset.');
     await refreshAll();
   } catch (err) {
     showToast(`Error: ${err.message}`);
   }
 });
 
-document.querySelectorAll('[data-scenario]').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const scenario = btn.getAttribute('data-scenario');
+$('btnRunTamper').addEventListener('click', async () => {
+  try {
     const blockIndex = Number($('tamperTarget').value);
-    try {
-      const res = await fetchJson('/api/lab/tamper', {
-        method: 'POST',
-        body: JSON.stringify({ scenario, block_index: blockIndex }),
-      });
-      $('sqlLog').textContent = `[SQL DIEKSEKUSI] ${res.executed_sql}\n[KETERANGAN] ${res.description}`;
-      showToast(`Simulasi "${scenario}" dijalankan. Memperbarui audit...`);
-      await refreshAll();
-    } catch (err) {
-      showToast(`Gagal simulasi: ${err.message}`);
-    }
-  });
+    const scenario = $('tamperScenario').value;
+    const res = await fetchJson('/api/lab/tamper', {
+      method: 'POST',
+      body: JSON.stringify({ scenario, block_index: blockIndex }),
+    });
+    $('sqlLog').textContent = `${res.executed_sql}\n-- ${res.description}`;
+    showToast('Manipulasi dijalankan! Cek tab Validasi.');
+    await refreshAll();
+  } catch (err) {
+    showToast(`Gagal: ${err.message}`);
+  }
+});
+
+$('btnGoValidate').addEventListener('click', () => {
+  switchTab('tab-chain');
 });
 
 initDefaultDateTime();
