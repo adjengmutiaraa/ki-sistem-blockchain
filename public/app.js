@@ -1,284 +1,419 @@
-const $ = (id) => document.getElementById(id);
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function shortHash(hash) {
-  const s = String(hash || '');
-  return s.length > 20 ? `${s.slice(0, 10)}...${s.slice(-8)}` : s;
-}
-
-function showToast(msg) {
-  const el = $('toast');
-  el.textContent = msg;
-  el.style.display = 'block';
-  clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(() => {
-    el.style.display = 'none';
-  }, 3500);
-}
-
-function switchTab(tabId) {
-  document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tabId);
-  });
-  document.querySelectorAll('.tab-panel').forEach((panel) => {
-    panel.classList.toggle('active', panel.id === tabId);
-  });
-}
-
-function initDefaultDateTime() {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  if (!$('attendance_date').value) {
-    $('attendance_date').value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  }
-  if (!$('check_in_time').value) {
-    $('check_in_time').value = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-  }
-}
-
-async function fetchJson(url, options = {}) {
+async function api(url, options = {}) {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Terjadi kesalahan');
+  if (!res.ok) {
+    throw new Error(data.error || `Request gagal (${res.status})`);
+  }
   return data;
 }
 
-function renderAttendances(rows) {
-  const tbody = $('attendanceBody');
-  if (rows.length === 0) {
-    tbody.innerHTML =
-      '<tr><td colspan="5" style="color: var(--muted);">Belum ada data absensi. Tambahkan lewat form atau klik "Isi 4 Data Contoh".</td></tr>';
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function showAlert(containerId, type, messageHtml) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = `<div class="alert ${type}">${messageHtml}</div>`;
+}
+
+// Tab switching
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+    refreshAll();
+  });
+});
+
+async function refreshAll() {
+  try {
+    const [candidates, dpt, audit] = await Promise.all([
+      api('/api/candidates'),
+      api('/api/dpt'),
+      api('/api/audit'),
+    ]);
+
+    renderCandidates(candidates);
+    renderDpt(dpt);
+    renderVoteChoices(candidates);
+    renderAudit(audit);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function renderCandidates(candidates) {
+  const tbody = document.getElementById('tableCandidatesBody');
+  if (!candidates.length) {
+    tbody.innerHTML = '<tr><td colspan="3">Belum ada calon terdaftar. Klik "Seed Data Demo Pilkades" atau tambah manual.</td></tr>';
     return;
   }
-
-  tbody.innerHTML = rows
+  tbody.innerHTML = candidates
     .map(
-      (r) => `
+      (c) => `
       <tr>
-        <td><strong>#${escapeHtml(r.block_index ?? '-')}</strong></td>
-        <td class="mono">${escapeHtml(r.participant_code)}</td>
-        <td>${escapeHtml(r.full_name)} <span style="color:var(--muted);font-size:0.8rem;">(${escapeHtml(r.unit_name)})</span></td>
-        <td class="mono">${escapeHtml(String(r.attendance_date).slice(0, 10))} ${escapeHtml(String(r.check_in_time).slice(0, 8))}</td>
-        <td><strong>${escapeHtml(r.status)}</strong></td>
+        <td><strong>${escapeHtml(c.candidate_code)}</strong></td>
+        <td>${escapeHtml(c.candidate_name)}</td>
+        <td>${escapeHtml(c.vision_summary)}</td>
       </tr>`
     )
     .join('');
 }
 
-function renderTamperTargets(chainRows) {
-  const select = $('tamperTarget');
-  const prev = select.value;
-  const nonGenesis = chainRows.filter((b) => Number(b.block_index) > 0);
-
-  if (chainRows.length === 0) {
-    select.innerHTML = '<option value="0">Belum ada blok</option>';
+function renderDpt(dpt) {
+  const tbody = document.getElementById('tableDptBody');
+  if (!dpt.length) {
+    tbody.innerHTML = '<tr><td colspan="3">DPT masih kosong.</td></tr>';
     return;
   }
-
-  select.innerHTML = chainRows
-    .map((b) => {
-      const idx = Number(b.block_index);
-      const label =
-        idx === 0
-          ? 'Blok #0 — Genesis Block'
-          : `Blok #${idx} — ${b.full_name || 'Data Hilang'} (${b.attendance_status || '-'})`;
-      return `<option value="${idx}">${escapeHtml(label)}</option>`;
-    })
+  tbody.innerHTML = dpt
+    .map(
+      (v) => `
+      <tr>
+        <td><strong>${escapeHtml(v.voter_name)}</strong><br><small>${escapeHtml(v.rt_rw)}</small></td>
+        <td class="mono-cell">${escapeHtml(v.nik_hash)}</td>
+        <td>
+          <span class="pill ${v.has_voted ? 'valid' : 'warn'}">
+            ${v.has_voted ? 'SUDAH MEMILIH' : 'BELUM MEMILIH'}
+          </span>
+        </td>
+      </tr>`
+    )
     .join('');
-
-  if (prev && [...select.options].some((o) => o.value === prev)) {
-    select.value = prev;
-  } else if (nonGenesis.length > 0) {
-    select.value = String(nonGenesis[0].block_index);
-  }
 }
 
-function renderChainAndAudit(chainRows, validation) {
-  const badge = $('globalBadge');
-  const auditBox = $('auditBox');
-  const auditTitle = $('auditTitle');
-  const auditDesc = $('auditDesc');
-
-  if (validation.chain_status === 'VALID') {
-    badge.className = 'pill valid';
-    badge.textContent = `RANTAI VALID (${validation.total_blocks} Blok)`;
-    auditBox.className = 'status-box valid';
-    auditTitle.textContent = 'Semua Blok Valid & Terhubung Utuh';
-    auditDesc.textContent = `${validation.valid_blocks} dari ${validation.total_blocks} blok cocok dengan data off-chain dan hash SHA-256.`;
-  } else if (validation.chain_status === 'COMPROMISED') {
-    badge.className = 'pill danger';
-    badge.textContent = `MANIPULASI TERDETEKSI (${validation.compromised_blocks} Blok)`;
-    auditBox.className = 'status-box danger';
-    auditTitle.textContent = 'Peringatan: Perubahan Data Terdeteksi!';
-    auditDesc.textContent = `Ditemukan ${validation.compromised_blocks} blok bermasalah dari total ${validation.total_blocks} blok.`;
-  } else {
-    badge.className = 'pill';
-    badge.textContent = 'RANTAI KOSONG';
-    auditBox.className = 'status-box';
-    auditTitle.textContent = 'Belum Ada Blok';
-    auditDesc.textContent = 'Silakan input absensi atau klik "Isi 4 Data Contoh".';
-  }
-
-  const auditMap = new Map(validation.results.map((r) => [Number(r.block_index), r]));
-  const list = $('chainList');
-
-  if (chainRows.length === 0) {
-    list.innerHTML = '<div style="color: var(--muted);">Belum ada blok tersimpan.</div>';
+function renderVoteChoices(candidates) {
+  const container = document.getElementById('voteCandidateChoices');
+  if (!candidates.length) {
+    container.innerHTML = '<div class="alert warn">Belum ada calon kepala desa. Tambahkan calon di Tab Panitia (PPKD).</div>';
     return;
   }
+  container.innerHTML = candidates
+    .map(
+      (c, idx) => `
+      <label class="candidate-option">
+        <input type="radio" name="voteCandidate" value="${escapeHtml(c.candidate_code)}" ${idx === 0 ? 'checked' : ''} />
+        <div>
+          <strong>[${escapeHtml(c.candidate_code)}] ${escapeHtml(c.candidate_name)}</strong>
+          <div style="font-size:0.82rem;color:#475569;">${escapeHtml(c.vision_summary)}</div>
+        </div>
+      </label>`
+    )
+    .join('');
+}
 
-  list.innerHTML = chainRows
-    .map((block) => {
-      const idx = Number(block.block_index);
-      const audit = auditMap.get(idx);
-      const isValid = !audit || audit.status === 'VALID';
-      const statusText = audit ? audit.flags.join(', ') || 'VALID' : 'VALID';
+function renderAudit(audit) {
+  const badge = document.getElementById('globalConsensusBadge');
+  const compromisedList = Object.values(audit.nodes)
+    .filter((n) => n.status !== 'TRUSTED_SYNCED')
+    .map((n) => n.label);
 
-      const reasonsHtml =
-        audit && audit.reasons.length > 0
-          ? `<ul class="alert-list">${audit.reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}</ul>`
-          : '';
+  if (audit.consensusReached && compromisedList.length === 0) {
+    badge.className = 'pill valid';
+    badge.textContent = `3/3 NODE VALID & SINKRON`;
+  } else if (audit.consensusReached) {
+    badge.className = 'pill warn';
+    badge.textContent = `KONSENSUS ${audit.agreeingNodesCount}/3 VALID (1 NODE TERKOMPROMI)`;
+  } else {
+    badge.className = 'pill danger';
+    badge.textContent = `KONSENSUS GAGAL`;
+  }
+
+  document.getElementById('statTotalDpt').textContent = audit.stats.totalDpt;
+  document.getElementById('statVotedDpt').textContent = audit.stats.totalVotedDpt;
+  document.getElementById('statOnChainVotes').textContent = audit.stats.totalOnChainVotes;
+  document.getElementById('statAgreeingNodes').textContent = `${audit.agreeingNodesCount}/${audit.totalNodes}`;
+
+  const banner = document.getElementById('auditBanner');
+  if (compromisedList.length === 0 && audit.consensusReached) {
+    banner.innerHTML = `<div class="alert success"><strong>INTEGRITAS TERVERIFIKASI:</strong> Seluruh 3 node (PPKD, Saksi 1, Saksi 2) memiliki rantai blok yang valid dan 100% identik.</div>`;
+  } else if (audit.consensusReached) {
+    banner.innerHTML = `<div class="alert error"><strong>PERINGATAN MANIPULASI TERDETEKSI!</strong> Node bermasalah: <strong>${escapeHtml(compromisedList.join(', '))}</strong>. Versi node tersebut <strong>DITOLAK</strong> oleh mayoritas ${audit.agreeingNodesCount}/3 node saksi yang valid. Rekapitulasi tetap menggunakan data asli konsensus.</div>`;
+  } else {
+    banner.innerHTML = `<div class="alert error"><strong>KRITIS:</strong> Konsensus mayoritas tidak tercapai karena lebih dari 1 node terkompromi.</div>`;
+  }
+
+  // Rekapitulasi suara otomatis dari consensusChain
+  const tallyDiv = document.getElementById('tallyContainer');
+  if (!audit.tally.results.length) {
+    tallyDiv.innerHTML = '<div class="alert">Belum ada calon untuk direkap.</div>';
+  } else {
+    tallyDiv.innerHTML = audit.tally.results
+      .map(
+        (r) => `
+        <div style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;font-size:0.9rem;">
+            <span><strong>[${escapeHtml(r.candidate_code)}] ${escapeHtml(r.candidate_name)}</strong></span>
+            <span><strong>${r.votes} suara</strong> (${r.percentage}%)</span>
+          </div>
+          <div class="tally-bar-bg">
+            <div class="tally-bar-fill" style="width:${r.percentage}%;"></div>
+          </div>
+        </div>`
+      )
+      .join('');
+  }
+
+  // Render 3 Node Columns
+  const nodesContainer = document.getElementById('threeNodesContainer');
+  nodesContainer.innerHTML = Object.values(audit.nodes)
+    .map((node) => {
+      const isTrusted = node.status === 'TRUSTED_SYNCED';
+      const divergentMap = new Map(node.divergentBlocks.map((d) => [d.block_index, d]));
+      const issueMap = new Map();
+      for (const iss of node.issues) {
+        if (!issueMap.has(iss.block_index)) issueMap.set(iss.block_index, []);
+        issueMap.get(iss.block_index).push(iss);
+      }
+
+      const issuesHtml = node.issues.length
+        ? `<div class="alert error" style="font-size:0.78rem;">
+             <strong>Deteksi Validasi Internal:</strong>
+             <ul style="margin:4px 0 0 16px;padding:0;">
+               ${node.issues.map((i) => `<li>[${escapeHtml(i.type)}] ${escapeHtml(i.message)}</li>`).join('')}
+             </ul>
+           </div>`
+        : '';
+
+      const divergentNote = !node.matchesMajority && node.divergentBlocks.length
+        ? `<div class="alert error" style="font-size:0.78rem;">
+             <strong>Ditolak Konsensus 2/3:</strong> ${node.divergentBlocks.length} blok menyimpang dari mayoritas (Blok #${node.divergentBlocks.map((d) => d.block_index).join(', #')}).
+           </div>`
+        : '';
+
+      const blocksHtml = node.chain
+        .map((blk) => {
+          const isGenesis = blk.block_index === 0;
+          const isBad = issueMap.has(blk.block_index) || divergentMap.has(blk.block_index);
+          const cls = isBad ? 'tampered' : isGenesis ? 'genesis' : '';
+          return `
+            <div class="block-item ${cls}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <strong>Blok #${blk.block_index} ${isGenesis ? '(Genesis)' : ''}</strong>
+                <span class="pill ${isBad ? 'danger' : 'valid'}" style="padding:2px 8px;font-size:0.7rem;">
+                  ${isBad ? 'RUSAK / BEDA' : `CALON: ${escapeHtml(blk.candidate_code)}`}
+                </span>
+              </div>
+              <div class="kv"><strong>timestamp:</strong> ${escapeHtml(blk.timestamp)}</div>
+              <div class="kv"><strong>token_hash:</strong> ${escapeHtml(blk.token_hash.slice(0, 24))}...</div>
+              <div class="kv"><strong>prev_hash:</strong> ${escapeHtml(blk.previous_hash.slice(0, 24))}...</div>
+              <div class="kv"><strong>hash:</strong> ${escapeHtml(blk.hash.slice(0, 24))}...</div>
+            </div>`;
+        })
+        .join('');
 
       return `
-        <article class="block ${isValid ? '' : 'invalid'}">
-          <div class="block-top">
-            <strong>${idx === 0 ? 'Blok #0 — Genesis Block' : `Blok #${idx} — ${escapeHtml(block.full_name || 'Data Hilang')}`}</strong>
-            <span class="pill ${isValid ? 'valid' : 'danger'}">${isValid ? 'VALID' : escapeHtml(statusText)}</span>
+        <div class="node-col ${isTrusted ? 'trusted' : 'compromised'}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <h3 style="margin:0;">${escapeHtml(node.label)}</h3>
+            <span class="pill ${isTrusted ? 'valid' : 'danger'}">
+              ${isTrusted ? 'TRUSTED' : 'COMPROMISED'}
+            </span>
           </div>
-          <div class="block-meta">
-            <span>Prev: <code class="mono">${escapeHtml(shortHash(block.previous_hash))}</code></span>
-            <span>Hash: <code class="mono">${escapeHtml(shortHash(block.current_hash))}</code></span>
+          <div style="font-size:0.78rem;color:#475569;margin-top:4px;">
+            Total Blok: <strong>${node.totalBlocks}</strong> &bull; Validasi Lokal: <strong>${node.internalValid ? 'VALID' : 'GAGAL'}</strong>
           </div>
-          ${reasonsHtml}
-          <details ${isValid ? '' : 'open'}>
-            <summary>Lihat detail hash 64 karakter &amp; payload</summary>
-            <div class="hash-detail">
-              <div><strong>Timestamp</strong></div>
-              <div class="mono">${escapeHtml(block.timestamp)}</div>
-              <div><strong>Payload</strong></div>
-              <div class="mono">${escapeHtml(block.payload_summary)}</div>
-              <div><strong>data_hash</strong></div>
-              <div class="mono">${escapeHtml(block.data_hash)}</div>
-              <div><strong>previous_hash</strong></div>
-              <div class="mono">${escapeHtml(block.previous_hash)}</div>
-              <div><strong>current_hash</strong></div>
-              <div class="mono">${escapeHtml(block.current_hash)}</div>
-              ${
-                audit && audit.recomputed_current_hash !== audit.stored_current_hash
-                  ? `<div><strong>Hash Hitung Ulang</strong></div><div class="mono" style="color:var(--red);">${escapeHtml(audit.recomputed_current_hash)}</div>`
-                  : ''
-              }
-            </div>
-          </details>
-        </article>
-      `;
+          ${issuesHtml}
+          ${divergentNote}
+          ${blocksHtml}
+        </div>`;
     })
     .join('');
 }
 
-async function refreshAll() {
+// Event Handlers
+document.getElementById('btnQuickRefresh').addEventListener('click', refreshAll);
+document.getElementById('btnValidateAudit').addEventListener('click', refreshAll);
+
+document.getElementById('btnSeedDemo').addEventListener('click', async () => {
   try {
-    const [info, attendances, chain, validation] = await Promise.all([
-      fetchJson('/api/info'),
-      fetchJson('/api/attendances'),
-      fetchJson('/api/chain'),
-      fetchJson('/api/chain/validate'),
-    ]);
+    const res = await api('/api/lab/seed', { method: 'POST' });
+    showAlert('ppkdNotice', 'success', escapeHtml(res.message));
+    const sampleBox = document.getElementById('demoSampleBox');
+    sampleBox.style.display = 'block';
+    sampleBox.innerHTML = `
+      <strong>NIK Uji Demo (klik untuk salin ke form Verifikasi):</strong><br/>
+      <div class="btn-row" style="margin-top:6px;">
+        ${res.sampleVoters
+          .map(
+            (v) =>
+              `<button type="button" class="btn secondary sm btn-fill-nik" data-nik="${escapeHtml(v.nik)}">${escapeHtml(v.voter_name)} (${escapeHtml(v.nik)})</button>`
+          )
+          .join('')}
+      </div>`;
 
-    $('dbInfo').textContent = `Hash Chain SHA-256 • DB: ${info.driver.toUpperCase()} • ${info.total_blocks} Blok`;
-    renderAttendances(attendances);
-    renderTamperTargets(chain);
-    renderChainAndAudit(chain, validation);
+    document.querySelectorAll('.btn-fill-nik').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('verifyNikInput').value = btn.dataset.nik;
+        document.querySelector('[data-tab="voter"]').click();
+      });
+    });
+
+    await refreshAll();
   } catch (err) {
-    showToast(`Gagal memuat: ${err.message}`);
+    showAlert('ppkdNotice', 'error', escapeHtml(err.message));
   }
-}
-
-document.querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-$('attendanceForm').addEventListener('submit', async (e) => {
+document.getElementById('btnResetAll').addEventListener('click', async () => {
+  try {
+    const res = await api('/api/lab/reset', { method: 'POST' });
+    document.getElementById('demoSampleBox').style.display = 'none';
+    showAlert('ppkdNotice', 'warn', escapeHtml(res.message));
+    await refreshAll();
+  } catch (err) {
+    showAlert('ppkdNotice', 'error', escapeHtml(err.message));
+  }
+});
+
+document.getElementById('formCandidate').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const res = await fetchJson('/api/attendance', {
+    await api('/api/candidates', {
       method: 'POST',
       body: JSON.stringify({
-        participant_code: $('participant_code').value,
-        full_name: $('full_name').value,
-        unit_name: $('unit_name').value,
-        attendance_date: $('attendance_date').value,
-        check_in_time: $('check_in_time').value,
-        status: $('status').value,
-        notes: $('notes').value,
+        candidate_code: document.getElementById('candCode').value,
+        candidate_name: document.getElementById('candName').value,
+        vision_summary: document.getElementById('candVision').value,
       }),
     });
-    showToast(`Tersimpan di Blok #${res.block.block_index}`);
-    $('participant_code').value = '';
-    $('full_name').value = '';
-    $('notes').value = '';
+    e.target.reset();
+    showAlert('ppkdNotice', 'success', 'Calon berhasil didaftarkan.');
     await refreshAll();
   } catch (err) {
-    showToast(`Error: ${err.message}`);
+    showAlert('ppkdNotice', 'error', escapeHtml(err.message));
   }
 });
 
-$('btnSeedQuick').addEventListener('click', async () => {
+document.getElementById('formDpt').addEventListener('submit', async (e) => {
+  e.preventDefault();
   try {
-    await fetchJson('/api/lab/seed', { method: 'POST' });
-    showToast('4 data contoh berhasil dibuat.');
-    await refreshAll();
-  } catch (err) {
-    showToast(`Error: ${err.message}`);
-  }
-});
-
-$('btnValidate').addEventListener('click', async () => {
-  await refreshAll();
-  showToast('Validasi rantai selesai.');
-});
-
-$('btnReset').addEventListener('click', async () => {
-  try {
-    await fetchJson('/api/lab/reset', { method: 'POST' });
-    $('sqlLog').textContent = 'Database direset ke Genesis Block (#0).';
-    showToast('Database direset.');
-    await refreshAll();
-  } catch (err) {
-    showToast(`Error: ${err.message}`);
-  }
-});
-
-$('btnRunTamper').addEventListener('click', async () => {
-  try {
-    const blockIndex = Number($('tamperTarget').value);
-    const scenario = $('tamperScenario').value;
-    const res = await fetchJson('/api/lab/tamper', {
+    const res = await api('/api/dpt', {
       method: 'POST',
-      body: JSON.stringify({ scenario, block_index: blockIndex }),
+      body: JSON.stringify({
+        nik: document.getElementById('dptNik').value,
+        voter_name: document.getElementById('dptName').value,
+        rt_rw: document.getElementById('dptRegion').value,
+      }),
     });
-    $('sqlLog').textContent = `${res.executed_sql}\n-- ${res.description}`;
-    showToast('Manipulasi dijalankan! Cek tab Validasi.');
+    e.target.reset();
+    showAlert('ppkdNotice', 'success', `Warga terdaftar ke DPT. NIK Hash: <code>${escapeHtml(res.nik_hash)}</code>`);
     await refreshAll();
   } catch (err) {
-    showToast(`Gagal: ${err.message}`);
+    showAlert('ppkdNotice', 'error', escapeHtml(err.message));
   }
 });
 
-$('btnGoValidate').addEventListener('click', () => {
-  switchTab('tab-chain');
+document.getElementById('formVerifyNik').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const res = await api('/api/voter/verify', {
+      method: 'POST',
+      body: JSON.stringify({ nik: document.getElementById('verifyNikInput').value }),
+    });
+    document.getElementById('voteTokenInput').value = res.raw_token;
+    showAlert(
+      'verifyResultBox',
+      'success',
+      `<strong>${escapeHtml(res.message)}</strong><br/>Pemilih: ${escapeHtml(res.voter_name)} (${escapeHtml(res.rt_rw)})<br/>Token Sekali Pakai: <code>${escapeHtml(res.raw_token)}</code> <em>(otomatis diisikan ke Bilik Suara)</em>`
+    );
+    await refreshAll();
+  } catch (err) {
+    showAlert('verifyResultBox', 'error', `<strong>DITOLAK:</strong> ${escapeHtml(err.message)}`);
+  }
 });
 
-initDefaultDateTime();
+document.getElementById('formCastVote').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const checked = document.querySelector('input[name="voteCandidate"]:checked');
+  if (!checked) {
+    showAlert('voteResultBox', 'error', 'Pilih salah satu calon terlebih dahulu.');
+    return;
+  }
+  try {
+    const res = await api('/api/vote', {
+      method: 'POST',
+      body: JSON.stringify({
+        raw_token: document.getElementById('voteTokenInput').value,
+        candidate_code: checked.value,
+      }),
+    });
+    showAlert(
+      'voteResultBox',
+      'success',
+      `<strong>${escapeHtml(res.message)}</strong><br/>Hash Blok: <code>${escapeHtml(res.block.hash)}</code>`
+    );
+    await refreshAll();
+  } catch (err) {
+    showAlert('voteResultBox', 'error', `<strong>DITOLAK:</strong> ${escapeHtml(err.message)}`);
+  }
+});
+
+document.getElementById('formTamper').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const res = await api('/api/lab/tamper', {
+      method: 'POST',
+      body: JSON.stringify({
+        nodeName: document.getElementById('tamperNode').value,
+        blockIndex: Number(document.getElementById('tamperBlockIndex').value),
+        newCandidateCode: document.getElementById('tamperCandidate').value,
+        mode: document.getElementById('tamperMode').value,
+      }),
+    });
+    showAlert(
+      'tamperResultBox',
+      'warn',
+      `<strong>${escapeHtml(res.message)}</strong><br/>Buka Tab <strong>3. Explorer 3-Node &amp; Rekap</strong> untuk melihat deteksi manipulasi &amp; penolakan oleh 2 node saksi.`
+    );
+    await refreshAll();
+  } catch (err) {
+    showAlert('tamperResultBox', 'error', escapeHtml(err.message));
+  }
+});
+
+document.getElementById('btnResyncNode').addEventListener('click', async () => {
+  try {
+    const res = await api('/api/lab/resync', {
+      method: 'POST',
+      body: JSON.stringify({ nodeName: document.getElementById('tamperNode').value }),
+    });
+    showAlert('tamperResultBox', 'success', escapeHtml(res.message));
+    await refreshAll();
+  } catch (err) {
+    showAlert('tamperResultBox', 'error', escapeHtml(err.message));
+  }
+});
+
+document.getElementById('formAvalanche').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const res = await api('/api/lab/avalanche', {
+      method: 'POST',
+      body: JSON.stringify({
+        originalInput: document.getElementById('avInputA').value,
+        mutatedInput: document.getElementById('avInputB').value,
+      }),
+    });
+    showAlert(
+      'avalancheResultBox',
+      'success',
+      `<strong>Perbedaan Bit: ${res.bitDifferencePercent}%</strong><br/>Hash A: <code>${escapeHtml(res.hashA)}</code><br/>Hash B: <code>${escapeHtml(res.hashB)}</code>`
+    );
+  } catch (err) {
+    showAlert('avalancheResultBox', 'error', escapeHtml(err.message));
+  }
+});
+
 refreshAll();

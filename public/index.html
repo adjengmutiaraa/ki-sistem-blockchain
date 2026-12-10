@@ -3,24 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Absensi Hash Chain SHA-256</title>
+  <title>E-Voting Pilkades Blockchain 3-Node (SHA-256)</title>
   <style>
     :root {
-      --bg: #fafaf9;
+      --bg: #f8fafc;
       --card: #ffffff;
-      --soft: #f5f5f4;
-      --border: #e7e5e4;
-      --text: #1c1917;
-      --muted: #78716c;
-      --primary: #292524;
-      --primary-hover: #1c1917;
-      --accent: #b45309;
+      --soft: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #1e293b;
+      --primary-hover: #0f172a;
+      --accent: #0369a1;
       --green: #15803d;
       --green-bg: #f0fdf4;
-      --green-border: #bbf7d0;
-      --red: #dc2626;
+      --green-border: #86efac;
+      --red: #b91c1c;
       --red-bg: #fef2f2;
-      --red-border: #fecaca;
+      --red-border: #fca5a5;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-border: #fcd34d;
       --mono: "Cascadia Code", "Consolas", monospace;
     }
 
@@ -34,32 +37,28 @@
     }
 
     .container {
-      max-width: 960px;
+      max-width: 1220px;
       margin: 0 auto;
-      padding: 24px 16px 48px;
+      padding: 20px 18px 48px;
     }
 
-    /* Header ringkas */
     .topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
+      padding: 16px 20px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
     }
 
-    .topbar h1 {
-      margin: 0;
-      font-size: 1.3rem;
-      font-weight: 700;
-    }
+    .topbar h1 { margin: 0; font-size: 1.25rem; }
+    .topbar p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
 
-    .topbar p {
-      margin: 2px 0 0;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
+    .status-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
     .pill {
       display: inline-flex;
@@ -70,398 +69,365 @@
       font-size: 0.8rem;
       font-weight: 700;
       border: 1px solid var(--border);
-      background: var(--card);
+      background: var(--soft);
     }
-
     .pill.valid { background: var(--green-bg); color: var(--green); border-color: var(--green-border); }
     .pill.danger { background: var(--red-bg); color: var(--red); border-color: var(--red-border); }
+    .pill.warn { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-border); }
 
-    /* Navigasi 3 Tab */
     .tabs {
       display: flex;
-      gap: 8px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+      border-bottom: 2px solid var(--border);
     }
 
     .tab-btn {
       background: transparent;
       border: none;
-      border-bottom: 2px solid transparent;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
       padding: 10px 16px;
       font-size: 0.92rem;
       font-weight: 600;
       color: var(--muted);
       cursor: pointer;
     }
-
     .tab-btn:hover { color: var(--text); }
-    .tab-btn.active {
-      color: var(--primary);
-      border-bottom-color: var(--primary);
-    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
 
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
 
-    /* Card & Form */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 960px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 18px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
     }
+    .card h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    .card h3 { margin: 0 0 8px; font-size: 0.96rem; }
+    .subtext { margin: 0 0 12px; font-size: 0.84rem; color: var(--muted); }
 
-    .card-title {
-      margin: 0 0 14px;
-      font-size: 1.02rem;
-      font-weight: 700;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-    }
-
-    @media (max-width: 640px) {
-      .form-grid { grid-template-columns: 1fr; }
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .field.full { grid-column: 1 / -1; }
-
-    label {
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--muted);
-    }
-
-    input, select {
-      padding: 9px 11px;
+    label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
       border: 1px solid var(--border);
       border-radius: 8px;
-      font-size: 0.92rem;
-      background: #fff;
-      color: var(--text);
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+      font-family: inherit;
     }
-
-    input:focus, select:focus {
-      outline: none;
-      border-color: var(--primary);
-    }
+    input.mono, textarea.mono { font-family: var(--mono); font-size: 0.82rem; }
 
     .btn {
-      cursor: pointer;
-      border: 1px solid var(--border);
-      background: #fff;
-      color: var(--text);
-      padding: 9px 15px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      font-weight: 600;
-    }
-
-    .btn:hover { background: var(--soft); }
-    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-    .btn.primary:hover { background: var(--primary-hover); }
-    .btn.danger { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
-    .btn.danger:hover { background: #fee2e2; }
-    .btn.sm { padding: 5px 10px; font-size: 0.8rem; }
-
-    /* Tabel Sederhana */
-    .table-wrap { overflow-x: auto; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.88rem;
-    }
-
-    th, td {
-      padding: 10px 8px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-    }
-
-    th {
-      font-size: 0.78rem;
-      color: var(--muted);
-      text-transform: uppercase;
-    }
-
-    /* Audit & Blok */
-    .status-box {
-      border-radius: 10px;
-      padding: 14px 16px;
-      margin-bottom: 16px;
-      display: flex;
-      justify-content: space-between;
+      display: inline-flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      border: 1px solid var(--border);
-      background: var(--soft);
-    }
-
-    .status-box.valid { background: var(--green-bg); border-color: var(--green-border); color: #065f46; }
-    .status-box.danger { background: var(--red-bg); border-color: var(--red-border); color: #991b1b; }
-
-    .chain {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .block {
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--green);
-      border-radius: 10px;
-      padding: 14px 16px;
-      background: #fff;
-    }
-
-    .block.invalid {
-      border-color: var(--red-border);
-      border-left-color: var(--red);
-      background: var(--red-bg);
-    }
-
-    .block-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .block-meta {
-      margin-top: 6px;
-      font-size: 0.83rem;
-      color: var(--muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-    }
-
-    .mono {
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      word-break: break-all;
-    }
-
-    details {
-      margin-top: 10px;
-      font-size: 0.83rem;
-    }
-
-    details summary {
-      cursor: pointer;
-      color: var(--accent);
-      font-weight: 600;
-      user-select: none;
-    }
-
-    .hash-detail {
-      margin-top: 8px;
-      padding: 10px 12px;
-      background: var(--soft);
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
       border-radius: 8px;
-      display: grid;
-      grid-template-columns: 120px 1fr;
-      gap: 6px 10px;
-    }
-
-    .alert-list {
-      margin: 10px 0 0;
-      padding: 10px 12px 10px 26px;
-      background: #fff;
-      border: 1px solid var(--red-border);
-      border-radius: 8px;
-      color: #991b1b;
-      font-size: 0.84rem;
-    }
-
-    .row-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    .sql-preview {
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: #1c1917;
-      color: #fde68a;
-      border-radius: 8px;
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      word-break: break-all;
-    }
-
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: #1c1917;
+      border: 1px solid var(--primary);
+      background: var(--primary);
       color: #fff;
-      padding: 10px 16px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      display: none;
-      z-index: 50;
-      box-shadow: 0 8px 20px rgba(28, 25, 23, 0.25);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
     }
+    .btn:hover { background: var(--primary-hover); }
+    .btn.secondary { background: var(--card); color: var(--text); border-color: var(--border); }
+    .btn.secondary:hover { background: var(--soft); }
+    .btn.accent { background: var(--accent); border-color: var(--accent); }
+    .btn.danger { background: var(--red); border-color: var(--red); }
+    .btn.success { background: var(--green); border-color: var(--green); }
+    .btn.sm { padding: 5px 10px; font-size: 0.78rem; }
+
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .alert {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      margin: 10px 0;
+      border: 1px solid var(--border);
+      background: var(--soft);
+    }
+    .alert.success { background: var(--green-bg); border-color: var(--green-border); color: var(--green); }
+    .alert.error { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+    .alert.warn { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--soft); font-weight: 700; }
+    .mono-cell { font-family: var(--mono); font-size: 0.76rem; word-break: break-all; }
+
+    .candidate-option {
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: border-color 0.15s;
+    }
+    .candidate-option:hover { border-color: var(--accent); }
+    .candidate-option input { width: auto; margin: 4px 0 0; }
+
+    .tally-bar-bg {
+      height: 12px;
+      background: var(--soft);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .tally-bar-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.3s ease;
+    }
+
+    .node-col {
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .node-col.trusted { border-color: var(--green-border); }
+    .node-col.compromised { border-color: var(--red); background: #fffafa; }
+
+    .block-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 10px;
+      background: var(--soft);
+      font-size: 0.78rem;
+    }
+    .block-item.genesis { background: #eff6ff; border-color: #bfdbfe; }
+    .block-item.tampered { background: var(--red-bg); border-color: var(--red); }
+
+    .kv { margin: 2px 0; font-family: var(--mono); word-break: break-all; font-size: 0.72rem; }
+    .kv strong { font-family: "Segoe UI", sans-serif; color: var(--muted); }
+
+    .stat-box {
+      background: var(--soft);
+      border-radius: 10px;
+      padding: 10px 14px;
+      flex: 1;
+      min-width: 140px;
+    }
+    .stat-box .num { font-size: 1.4rem; font-weight: 800; }
+    .stat-box .lbl { font-size: 0.78rem; color: var(--muted); }
   </style>
 </head>
 <body>
   <div class="container">
-    <header class="topbar">
+    <div class="topbar">
       <div>
-        <h1>Sistem Pencatatan Kehadiran</h1>
-        <p id="dbInfo">Hash Chain SHA-256 &bull; Memuat info...</p>
+        <h1>Sistem E-Voting Pilkades Berbasis Blockchain (3-Node SHA-256)</h1>
+        <p>Prototipe Akademik: Privasi NIK+Salt &bull; Token Sekali Pakai &bull; Anti-Double Voting &bull; Konsensus Kuorum 2/3</p>
       </div>
-      <span id="globalBadge" class="pill">Memeriksa...</span>
-    </header>
+      <div class="status-group">
+        <span id="globalConsensusBadge" class="pill">Memuat status...</span>
+        <button class="btn secondary sm" id="btnQuickRefresh">Refresh Audit</button>
+      </div>
+    </div>
 
-    <nav class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="tab-attendance">1. Input &amp; Data Absensi</button>
-      <button class="tab-btn" data-tab="tab-chain">2. Rantai Blok &amp; Validasi</button>
-      <button class="tab-btn" data-tab="tab-lab">3. Simulasi Manipulasi (Uji)</button>
-    </nav>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="ppkd">1. Panitia (PPKD)</button>
+      <button class="tab-btn" data-tab="voter">2. Bilik Suara (Pemilih)</button>
+      <button class="tab-btn" data-tab="explorer">3. Explorer 3-Node &amp; Rekap (Publik)</button>
+      <button class="tab-btn" data-tab="lab">4. Lab Simulasi Manipulasi</button>
+    </div>
 
-    <!-- TAB 1: ABSENSI -->
-    <section id="tab-attendance" class="tab-panel active">
+    <!-- TAB 1: PANITIA PPKD -->
+    <div id="tab-ppkd" class="tab-panel active">
       <div class="card">
-        <div class="card-title">
-          <span>Catat Kehadiran Baru</span>
-          <button type="button" id="btnSeedQuick" class="btn sm">Isi 4 Data Contoh</button>
+        <div class="btn-row" style="justify-content: space-between;">
+          <div>
+            <h2>Kontrol Cepat Simulasi &amp; Presentasi</h2>
+            <p class="subtext" style="margin-bottom:0;">Isi 2 calon dan 4 DPT contoh secara instan, atau reset seluruh blockchain ke Genesis Block.</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn accent" id="btnSeedDemo">Seed Data Demo Pilkades</button>
+            <button class="btn danger" id="btnResetAll">Reset Semua Data</button>
+          </div>
         </div>
-        <form id="attendanceForm" class="form-grid">
-          <div class="field">
-            <label for="participant_code">NIM / NIP</label>
-            <input id="participant_code" required placeholder="220101005" />
-          </div>
-          <div class="field">
-            <label for="full_name">Nama Lengkap</label>
-            <input id="full_name" required placeholder="Rina Kartika" />
-          </div>
-          <div class="field">
-            <label for="unit_name">Kelas / Divisi</label>
-            <input id="unit_name" value="TI-5A" required />
-          </div>
-          <div class="field">
-            <label for="status">Status</label>
-            <select id="status">
-              <option value="HADIR">HADIR</option>
-              <option value="TERLAMBAT">TERLAMBAT</option>
-              <option value="IZIN">IZIN</option>
-              <option value="SAKIT">SAKIT</option>
-              <option value="ALPA">ALPA</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="attendance_date">Tanggal</label>
-            <input id="attendance_date" type="date" required />
-          </div>
-          <div class="field">
-            <label for="check_in_time">Jam Masuk</label>
-            <input id="check_in_time" type="time" step="1" required />
-          </div>
-          <div class="field full">
-            <label for="notes">Catatan (Opsional)</label>
-            <input id="notes" placeholder="Hadir tepat waktu" />
-          </div>
-          <div class="field full">
-            <button type="submit" class="btn primary">Simpan Absensi &amp; Buat Blok</button>
-          </div>
-        </form>
+        <div id="ppkdNotice"></div>
+        <div id="demoSampleBox" class="alert warn" style="display:none;"></div>
       </div>
 
-      <div class="card">
-        <div class="card-title">Daftar Kehadiran Tersimpan</div>
-        <div class="table-wrap">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Daftarkan Calon Kepala Desa</h3>
+          <form id="formCandidate">
+            <label for="candCode">Kode / Nomor Urut Calon</label>
+            <input id="candCode" placeholder="Contoh: 01" required />
+            <label for="candName">Nama Calon</label>
+            <input id="candName" placeholder="Contoh: H. Budi Santoso" required />
+            <label for="candVision">Visi Singkat</label>
+            <input id="candVision" placeholder="Contoh: Desa Transparan &amp; Maju" />
+            <button class="btn" type="submit">Simpan Calon</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Daftarkan Pemilih Tetap (DPT)</h3>
+          <p class="subtext">NIK langsung di-hash dengan <code>SHA-256(NIK + salt)</code>. NIK asli tidak disimpan di database.</p>
+          <form id="formDpt">
+            <label for="dptNik">NIK (16 Digit)</label>
+            <input id="dptNik" maxlength="16" placeholder="Contoh: 3201010101010005" required />
+            <label for="dptName">Nama Warga</label>
+            <input id="dptName" placeholder="Contoh: Siti Rahmawati" required />
+            <label for="dptRegion">RT / RW</label>
+            <input id="dptRegion" placeholder="Contoh: RT 02 / RW 01" required />
+            <button class="btn" type="submit">Tambah ke DPT</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Daftar Calon Terdaftar</h3>
           <table>
             <thead>
-              <tr>
-                <th>Blok</th>
-                <th>NIM / NIP</th>
-                <th>Nama</th>
-                <th>Tanggal &amp; Jam</th>
-                <th>Status</th>
-              </tr>
+              <tr><th>Kode</th><th>Nama Calon</th><th>Visi</th></tr>
             </thead>
-            <tbody id="attendanceBody"></tbody>
+            <tbody id="tableCandidatesBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>Daftar Pemilih Tetap (Off-Chain DPT)</h3>
+          <p class="subtext">Perhatikan: tidak ada kolom token maupun pilihan calon pada tabel DPT.</p>
+          <table>
+            <thead>
+              <tr><th>Warga</th><th>NIK Hash (SHA-256)</th><th>Status</th></tr>
+            </thead>
+            <tbody id="tableDptBody"></tbody>
           </table>
         </div>
       </div>
-    </section>
+    </div>
 
-    <!-- TAB 2: RANTAI BLOK & VALIDASI -->
-    <section id="tab-chain" class="tab-panel">
+    <!-- TAB 2: BILIK SUARA (PEMILIH) -->
+    <div id="tab-voter" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Langkah 1: Verifikasi NIK &amp; Ambil Token</h2>
+          <p class="subtext">Sistem mengecek apakah <code>nik_hash</code> terdaftar di DPT dan belum memilih. Jika sah, sistem menerbitkan token sekali pakai yang tidak ditautkan ke NIK.</p>
+          <form id="formVerifyNik">
+            <label for="verifyNikInput">Masukkan NIK (16 Digit)</label>
+            <input id="verifyNikInput" maxlength="16" placeholder="Contoh: 3201010101010001" required />
+            <div class="btn-row">
+              <button class="btn accent" type="submit">Verifikasi &amp; Terbitkan Token</button>
+            </div>
+          </form>
+          <div id="verifyResultBox"></div>
+        </div>
+
+        <div class="card">
+          <h2>Langkah 2: Bilik Pencoblosan (Token Anonim)</h2>
+          <p class="subtext">Gunakan token sekali pakai untuk mencoblos. Transaksi akan di-broadcast dan divalidasi oleh 3 node (PPKD, Saksi 1, Saksi 2).</p>
+          <form id="formCastVote">
+            <label for="voteTokenInput">Token Sekali Pakai</label>
+            <input id="voteTokenInput" class="mono" placeholder="Tempel raw_token dari Langkah 1" required />
+            <label>Pilih Calon Kepala Desa</label>
+            <div id="voteCandidateChoices"></div>
+            <button class="btn success" type="submit">Coblos &amp; Catat ke Blockchain</button>
+          </form>
+          <div id="voteResultBox"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: EXPLORER 3-NODE & REKAPITULASI -->
+    <div id="tab-explorer" class="tab-panel">
       <div class="card">
-        <div id="auditBox" class="status-box">
+        <div class="btn-row" style="justify-content: space-between; margin-bottom: 12px;">
           <div>
-            <strong id="auditTitle">Status Integritas Rantai</strong>
-            <div id="auditDesc" style="font-size: 0.85rem;"></div>
+            <h2>Rekapitulasi Otomatis &amp; Audit Konsensus 3-Node</h2>
+            <p class="subtext" style="margin-bottom:0;">Hasil rekap dihitung langsung dari <strong>rantai mayoritas yang valid (kuorum &ge; 2/3 node)</strong>, bukan dari counter terpusat.</p>
           </div>
-          <button id="btnValidate" class="btn primary">Cek Validasi Rantai</button>
+          <button class="btn accent" id="btnValidateAudit">Jalankan Validasi Rantai &amp; Audit 3-Node</button>
         </div>
 
-        <div id="chainList" class="chain"></div>
+        <div id="auditBanner"></div>
+
+        <div class="btn-row" style="margin: 12px 0;">
+          <div class="stat-box"><div class="num" id="statTotalDpt">0</div><div class="lbl">Total DPT</div></div>
+          <div class="stat-box"><div class="num" id="statVotedDpt">0</div><div class="lbl">Warga Sudah Verifikasi</div></div>
+          <div class="stat-box"><div class="num" id="statOnChainVotes">0</div><div class="lbl">Suara Sah On-Chain</div></div>
+          <div class="stat-box"><div class="num" id="statAgreeingNodes">0/3</div><div class="lbl">Node Sepakat</div></div>
+        </div>
+
+        <div id="tallyContainer"></div>
       </div>
-    </section>
 
-    <!-- TAB 3: SIMULASI MANIPULASI -->
-    <section id="tab-lab" class="tab-panel">
-      <div class="card">
-        <div class="card-title">
-          <span>Simulasi Serangan Database</span>
-          <button type="button" id="btnReset" class="btn sm">Reset ke Genesis (#0)</button>
-        </div>
-        <p style="margin: 0 0 14px; font-size: 0.88rem; color: var(--muted);">
-          Gunakan fitur ini untuk mempraktikkan perubahan data langsung di database, lalu lihat bagaimana sistem mendeteksi perubahan tersebut di tab <strong>Rantai Blok &amp; Validasi</strong>.
-        </p>
+      <div class="grid-3" id="threeNodesContainer"></div>
+    </div>
 
-        <div class="form-grid">
-          <div class="field">
-            <label for="tamperTarget">1. Pilih Blok Target</label>
-            <select id="tamperTarget"></select>
-          </div>
-          <div class="field">
-            <label for="tamperScenario">2. Pilih Jenis Manipulasi</label>
-            <select id="tamperScenario">
-              <option value="offchain_status">Ubah Status di Tabel Absensi (Avalanche Effect)</option>
-              <option value="block_payload">Tambah 1 Spasi pada Payload Blok</option>
-              <option value="block_current_hash">Ubah 1 Karakter current_hash (Cascading Effect)</option>
-              <option value="block_previous_hash">Ubah previous_hash (Putus Rantai)</option>
-              <option value="delete_block">Hapus Blok dari Database (Sequence Error)</option>
+    <!-- TAB 4: LAB SIMULASI MANIPULASI -->
+    <div id="tab-lab" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Simulasi Serangan Database (Insider Threat)</h2>
+          <p class="subtext">Ubah isi database ledger pada salah satu node secara langsung untuk menguji deteksi perubahan data, <em>Cascading Effect</em>, dan penolakan oleh 2 node saksi lainnya.</p>
+          <form id="formTamper">
+            <label for="tamperNode">Node Target yang Diserang</label>
+            <select id="tamperNode">
+              <option value="ppkd">Node 1 — Panitia (PPKD)</option>
+              <option value="saksi_1">Node 2 — Saksi Calon 01</option>
+              <option value="saksi_2">Node 3 — Saksi Calon 02</option>
             </select>
-          </div>
+
+            <label for="tamperBlockIndex">Index Blok Suara Target (&ge; 1)</label>
+            <input id="tamperBlockIndex" type="number" min="1" value="1" required />
+
+            <label for="tamperCandidate">Ubah Pilihan Suara Menjadi Kode Calon</label>
+            <input id="tamperCandidate" value="02" required />
+
+            <label for="tamperMode">Skenario / Mode Manipulasi</label>
+            <select id="tamperMode">
+              <option value="field_only">1. Ubah candidate_code saja (BLOCK_HASH_MISMATCH)</option>
+              <option value="recompute_target">2. Ubah data + hitung ulang hash blok target (Cascading Break di blok berikutnya)</option>
+              <option value="recompute_chain">3. Ubah data + hitung ulang seluruh rantai 1 node (Ditolak konsensus 2/3 saksi)</option>
+              <option value="delete_block">4. Hapus paksa blok tengah di node target</option>
+            </select>
+
+            <div class="btn-row">
+              <button class="btn danger" type="submit">Jalankan Serangan Manipulasi</button>
+              <button class="btn secondary" type="button" id="btnResyncNode">Pulihkan Node Target dari Mayoritas</button>
+            </div>
+          </form>
+          <div id="tamperResultBox"></div>
         </div>
 
-        <div class="row-actions">
-          <button id="btnRunTamper" class="btn danger">Jalankan Manipulasi</button>
-          <button id="btnGoValidate" class="btn">Buka Tab Validasi &rarr;</button>
+        <div class="card">
+          <h2>Demonstrasi Avalanche Effect (SHA-256)</h2>
+          <p class="subtext">Bandingkan hasil hash SHA-256 ketika hanya 1 karakter pada data blok diubah.</p>
+          <form id="formAvalanche">
+            <label for="avInputA">Payload Asli</label>
+            <input id="avInputA" class="mono" value="1|2026-12-10T10:00:00.000Z|tokenhash123|01|0000" />
+            <label for="avInputB">Payload Diubah 1 Karakter</label>
+            <input id="avInputB" class="mono" value="1|2026-12-10T10:00:00.000Z|tokenhash123|02|0000" />
+            <button class="btn" type="submit">Hitung &amp; Bandingkan Hash</button>
+          </form>
+          <div id="avalancheResultBox"></div>
         </div>
-
-        <div id="sqlLog" class="sql-preview">Belum ada simulasi dijalankan.</div>
       </div>
-    </section>
+    </div>
   </div>
 
-  <div id="toast" class="toast"></div>
   <script src="/app.js"></script>
 </body>
 </html>

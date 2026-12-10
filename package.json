@@ -1,19 +1,20 @@
 {
-  "name": "attendance-hash-chain",
+  "name": "pilkades-blockchain-3node",
   "version": "1.0.0",
-  "description": "Sistem Pencatatan Kehadiran Berbasis Hash Chain SHA-256 (Hibrida Off-Chain & Hash Chain)",
+  "description": "Prototipe Sistem E-Voting Pilkades Berbasis Blockchain 3-Node (SHA-256 Hash Chain)",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "start:mysql": "node -e \"process.env.DB_DRIVER='mysql'; require('./src/server.js')\"",
-    "test": "node --test tests/hashChain.test.js"
+    "test": "node --test tests/pilkades.test.js"
   },
   "keywords": [
     "blockchain",
-    "hash-chain",
+    "e-voting",
+    "pilkades",
     "sha256",
-    "attendance",
-    "integrity"
+    "hash-chain",
+    "3-node",
+    "privacy"
   ],
   "license": "MIT",
   "dependencies": {
